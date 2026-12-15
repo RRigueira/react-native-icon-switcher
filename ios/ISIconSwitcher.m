@@ -54,6 +54,11 @@ static id _runOnMain(id (^work)(void))
   id<ISAlternateIconProviding> _provider;
   NSBundle *_bundle;
   ISMainScheduler _scheduleOnMain;
+  // `alternateIconName` does synchronous LaunchServices I/O on the main thread, which can
+  // block long enough for the OS watchdog to kill the app. Read it once, then track the
+  // updates this module applies. Main thread only.
+  NSString *_knownAlternate;
+  BOOL _hasKnownAlternate;
 }
 
 + (NSString *)alternateIconPrefix
@@ -106,10 +111,27 @@ static id _runOnMain(id (^work)(void))
   }) boolValue];
 }
 
+// Main thread only.
+- (NSString *)_currentAlternateName
+{
+  if (!_hasKnownAlternate) {
+    _knownAlternate = [_provider.alternateIconName copy];
+    _hasKnownAlternate = YES;
+  }
+  return _knownAlternate;
+}
+
+// Main thread only.
+- (void)_rememberAlternateName:(NSString *)alternate known:(BOOL)known
+{
+  _knownAlternate = known ? [alternate copy] : nil;
+  _hasKnownAlternate = known;
+}
+
 - (NSString *)currentIconName
 {
   return [_runOnMain(^{
-    return [self.class iconNameFromAlternateIconName:_provider.alternateIconName];
+    return [self.class iconNameFromAlternateIconName:[self _currentAlternateName]];
   }) copy];
 }
 
@@ -145,40 +167,34 @@ static id _runOnMain(id (^work)(void))
   NSString *targetAlternate = [self.class alternateIconNameFromIconName:name];
   ISMainScheduler scheduleOnMain = _scheduleOnMain;
   id<ISAlternateIconProviding> provider = _provider;
-  // The provider holds the completion block until UIKit calls it, so the read-back must not
-  // capture it strongly.
-  __weak id<ISAlternateIconProviding> weakProvider = provider;
+  // The provider holds the completion block until UIKit calls it, so it must not capture this
+  // switcher strongly.
+  __weak ISIconSwitcher *weakSelf = self;
 
   scheduleOnMain(^{
     [provider setAlternateIconName:targetAlternate
                  completionHandler:^(NSError *_Nullable error) {
                    scheduleOnMain(^{
-                      if (error != nil) {
-                        completion([NSError errorWithDomain:ISIconSwitcherErrorDomain
-                                                       code:ISIconSwitcherErrorCodeOSRejected
-                                                   userInfo:@{
-                                                     NSLocalizedDescriptionKey : error.localizedDescription,
-                                                   }]);
-                        return;
-                      }
+                     if (error != nil) {
+                       // The icon did not change, so the remembered value still holds. The
+                       // message starts with the underlying domain and code, which JS can match
+                       // in any device language.
+                       NSString *message = [NSString
+                           stringWithFormat:@"[%@:%ld] %@", error.domain, (long)error.code,
+                                            error.localizedDescription];
+                       completion([NSError errorWithDomain:ISIconSwitcherErrorDomain
+                                                      code:ISIconSwitcherErrorCodeOSRejected
+                                                  userInfo:@{
+                                                    NSLocalizedDescriptionKey : message,
+                                                  }]);
+                       return;
+                     }
 
-                      NSString *actualAlternate = weakProvider.alternateIconName;
-                      BOOL matches = (targetAlternate == nil && actualAlternate == nil) ||
-                                       [actualAlternate isEqualToString:targetAlternate];
-                      if (!matches) {
-                        completion([NSError
-                            errorWithDomain:ISIconSwitcherErrorDomain
-                                       code:ISIconSwitcherErrorCodeOSRejected
-                                   userInfo:@{
-                                     NSLocalizedDescriptionKey :
-                                         @"Alternate icon name mismatch after apply",
-                                   }]);
-                        return;
-                      }
-
-                      completion(nil);
-                    });
-                  }];
+                     // Trust UIKit's success instead of reading the icon back on the main thread.
+                     [weakSelf _rememberAlternateName:targetAlternate known:YES];
+                     completion(nil);
+                   });
+                 }];
   });
 }
 

@@ -182,7 +182,7 @@ if (IconSwitcher.isSupported) {
 | --- | --- | --- |
 | `IconSwitcher.isSupported` | `boolean` | `false` when the TurboModule is missing (web, Expo Go, unlink), the device brand is skipped, or iOS reports `supportsAlternateIcons` as `false`. |
 | `IconSwitcher.list()` | `IconName[]` | Bundled icon names; `default` first. |
-| `IconSwitcher.getCurrent()` | `Promise<IconName>` | |
+| `IconSwitcher.getCurrent()` | `Promise<IconName>` | iOS reads the system icon once per process, then tracks it in memory. See the [iOS guide](docs/guides/ios.md). |
 | `IconSwitcher.set(name)` | `Promise<{ status: 'applied' \| 'pending' }>` | Android with `applyOn: 'background'` → `pending` until background or `applyPending()`. |
 | `IconSwitcher.reset()` | same as `set('default')` | |
 | `IconSwitcher.applyPending()` | `Promise<{ status: 'applied' \| 'none' }>` | Android: apply queued icon when not in the foreground; iOS: always `{ status: 'none' }`. |
@@ -195,7 +195,7 @@ Throws `IconSwitcherError` with a `code` field (native rejections are mapped in 
 | --- | --- | --- |
 | `unsupported` | `ERR_UNSUPPORTED` | Module unavailable or brand skipped |
 | `unknown_icon` | `ERR_UNKNOWN_ICON` | Name not in the bundle (also thrown synchronously from JS if not in `list()`) |
-| `os_rejected` | `ERR_OS_REJECTED` | OS failure or read-back mismatch |
+| `os_rejected` | `ERR_OS_REJECTED` | OS failure. Android also rejects when read-back does not match. iOS does not read the icon back after a successful apply; the message is `[domain:code] localized text` (see the [iOS guide](docs/guides/ios.md)). |
 | `foreground` | `ERR_FOREGROUND` | Android: `applyPending()` while the app is visible |
 
 Unknown native codes map to `os_rejected`.
@@ -286,7 +286,9 @@ it('applies a pending switch', async () => {
 
 ### iOS
 
-- Apple shows a system alert when the icon changes. **`set()` resolves only after the user dismisses that alert** — `await IconSwitcher.set()` can take as long as the alert stays on screen (often ~0.5 s after tapping OK).
+How switching works, why the current icon is read once per process, and the stable `os_rejected` message prefix are documented in [docs/guides/ios.md](docs/guides/ios.md).
+
+- Apple shows a system alert when the icon changes. **`set()` resolves only after the user dismisses that alert** — `await IconSwitcher.set()` can take as long as the alert stays on screen (often ~0.5 s after tapping OK). A successful apply is not checked against `alternateIconName` afterwards.
 - There is no supported way to hide this alert.
 
 ### Android

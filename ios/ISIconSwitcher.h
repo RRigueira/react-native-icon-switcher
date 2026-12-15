@@ -7,6 +7,8 @@ FOUNDATION_EXPORT NSString *const ISIconSwitcherErrorDomain;
 typedef NS_ERROR_ENUM(ISIconSwitcherErrorDomain, ISIconSwitcherErrorCode){
   ISIconSwitcherErrorCodeUnsupported = 1,
   ISIconSwitcherErrorCodeUnknownIcon = 2,
+  /// `localizedDescription` is `[<domain>:<code>] <underlying text>`. The prefix is stable
+  /// across device languages so callers can match an OS cancel.
   ISIconSwitcherErrorCodeOSRejected = 3,
 };
 
