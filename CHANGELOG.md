@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.10](https://github.com/RRigueira/react-native-icon-switcher/compare/v0.1.9...v0.1.10) (2026-12-15)
+
+### Bug Fixes
+
+* **ios:** wait until the app is active before changing the icon ([#25](https://github.com/RRigueira/react-native-icon-switcher/issues/25)) ([3ae3c9f](https://github.com/RRigueira/react-native-icon-switcher/commit/3ae3c9f596bbd0a7dc7e4b862482e6839ee7acde))
+
 ## [0.1.9](https://github.com/RRigueira/react-native-icon-switcher/compare/v0.1.8...v0.1.9) (2026-12-15)
 
 ### Bug Fixes
