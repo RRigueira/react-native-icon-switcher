@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.9](https://github.com/RRigueira/react-native-icon-switcher/compare/v0.1.8...v0.1.9) (2026-12-15)
+
+### Bug Fixes
+
+* **ios:** stop the main-thread hang on alternateIconName and expose OS refusal codes ([#23](https://github.com/RRigueira/react-native-icon-switcher/issues/23)) ([d64a469](https://github.com/RRigueira/react-native-icon-switcher/commit/d64a469d1458c57615e478f5dc7590890b95eee0))
+
 ## [0.1.8](https://github.com/RRigueira/react-native-icon-switcher/compare/v0.1.7...v0.1.8) (2026-11-02)
 
 ### Bug Fixes
