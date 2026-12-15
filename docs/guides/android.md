@@ -24,6 +24,18 @@ Disabling the `activity-alias` that launched the current task makes Android fini
 
 - **`applyOn: 'immediate'`** — `IconSwitcher.set()` applies through PackageManager right away. That has the same foreground effect: the visible screen can close. Only use this if your product accepts that trade-off (e.g. a settings screen that tells the user to reopen the app).
 
+## `react-native run-android` says "Activity class does not exist"
+
+The React Native CLI finds the activity to start by reading your source `AndroidManifest.xml` for an `<activity>` with a `MAIN` / `LAUNCHER` filter. Because `MainActivity` loses that filter (the aliases carry it), the CLI finds nothing and falls back to the bare package name, so `adb shell am start` targets a class that does not exist. The build and install still succeed; only the automatic launch fails. Expo's `expo run:android` is not affected.
+
+Point the CLI at the default alias:
+
+```sh
+react-native run-android --main-activity .IconSwitcher_default
+```
+
+or add that flag to your `android` script. Keeping a `LAUNCHER` filter on `MainActivity` to satisfy the CLI would show a second, duplicate icon in the launcher, so the library does not do that.
+
 ## Home screen and pinned icons
 
 On **Pixel Launcher**, a pinned home screen icon was retargeted to the new alias and kept its place: the log shows “Changing shortcut target due to app component name change”. This was seen on one API 36 emulator; Pixel hardware is not yet checked.
