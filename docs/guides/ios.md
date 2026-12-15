@@ -6,7 +6,7 @@ This library switches the home-screen icon at runtime with `UIApplication.setAlt
 
 1. **Support and names** — `set` rejects with `unsupported` when `supportsAlternateIcons` is false, and with `unknown_icon` when the name is not in the `IconSwitcherIcons` plist array.
 
-2. **Queue and active state** — Changes run one at a time, in call order, on the main queue. A change starts only while the app is `active`. UIKit cancels `setAlternateIconName:` (`[NSCocoaErrorDomain:3072]`) in any other state, and the app is `inactive` when the completion of the previous change runs (the system alert is still going away). So a `set` made at that moment, or while the app is inactive or in the background, waits for the next `UIApplicationDidBecomeActiveNotification` instead of being cancelled. Its promise stays pending until then. A pending JS call does not block other work.
+2. **Queue and active state** — Changes run one at a time, in call order, on the main queue. A change starts only while the app is `active`. UIKit cancels `setAlternateIconName:` (`[NSCocoaErrorDomain:3072]`) in any other state, and the app is `inactive` when the completion of the previous change runs (the system alert is still going away). A `set` made while the app is in the background is rejected immediately with `os_rejected` and a message starting `[com.iconswitcher.IconSwitcher:not_active]`; the queue then continues. A `set` made while the app is `inactive` (cold start, the system alert going away, or Control Center) waits for `UIApplicationDidBecomeActiveNotification` for up to 15 seconds. If the app is still not active then, that change is rejected with the same `[com.iconswitcher.IconSwitcher:not_active]` message and the queue continues. A pending JS call does not block other work.
 
 3. **Already current** — When the change starts, if the requested name is already the one this module is tracking, it resolves `{ status: 'applied' }` without calling UIKit. This is checked at that point, not when `set` was called, so earlier queued changes count.
 
@@ -30,14 +30,15 @@ The JS `IconSwitcherError` for an iOS refusal has `code === 'os_rejected'`. Its 
 [<domain>:<code>] <localizedDescription>
 ```
 
-`<domain>` and `<code>` are the underlying `NSError`'s domain and code. The text after the prefix is the system localized description, which changes with the device language. The `[domain:code]` prefix does not. Match the prefix, not the sentence.
+`<domain>` and `<code>` are the underlying `NSError`'s domain and code when UIKit refused the change. The text after that prefix is the system localized description, which changes with the device language. The `[domain:code]` prefix does not. Match the prefix, not the sentence. Prefixes this module generates itself are listed below; the sentence after those is fixed.
 
-Since the module no longer calls UIKit while the app is not active, the common cause of a cancel (a change made while the app was `inactive` or in the background) is gone. iOS can still cancel a change itself. Those refusals are harmless (the icon stays as it was). The two prefixes to treat as a cancel:
+Since the module does not call UIKit unless the app is active, a background change and an inactive wait that hits 15 seconds are rejected here with `[com.iconswitcher.IconSwitcher:not_active]` instead of by a system cancel. iOS can still cancel a change that did start. Those refusals are harmless (the icon stays as it was). Retry `not_active` once the app is active. Match these prefixes:
 
-| Prefix                      | Meaning                                                 |
-| --------------------------- | ------------------------------------------------------- |
-| `[NSCocoaErrorDomain:3072]` | `NSUserCancelledError` — "The operation was cancelled." |
-| `[NSPOSIXErrorDomain:89]`   | POSIX `ECANCELED` — the system dropped the change.      |
+| Prefix                                       | Meaning                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `[NSCocoaErrorDomain:3072]`                  | `NSUserCancelledError` — "The operation was cancelled."                            |
+| `[NSPOSIXErrorDomain:89]`                    | POSIX `ECANCELED` — the system dropped the change.                                 |
+| `[com.iconswitcher.IconSwitcher:not_active]` | The app was in the background, or stayed inactive for 15 s. Harmless; retry later. |
 
 ```ts
 import IconSwitcher, { IconSwitcherError } from 'react-native-icon-switcher';
@@ -51,10 +52,11 @@ try {
 
   const cancelled =
     error.message.startsWith('[NSCocoaErrorDomain:3072]') ||
-    error.message.startsWith('[NSPOSIXErrorDomain:89]');
+    error.message.startsWith('[NSPOSIXErrorDomain:89]') ||
+    error.message.startsWith('[com.iconswitcher.IconSwitcher:not_active]');
 
   if (cancelled) {
-    // The system cancelled the switch. The icon is unchanged.
+    // The icon is unchanged. Retry `not_active` once the app is active again.
     return;
   }
 
