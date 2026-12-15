@@ -183,7 +183,7 @@ if (IconSwitcher.isSupported) {
 | `IconSwitcher.isSupported` | `boolean` | `false` when the TurboModule is missing (web, Expo Go, unlink), the device brand is skipped, or iOS reports `supportsAlternateIcons` as `false`. |
 | `IconSwitcher.list()` | `IconName[]` | Bundled icon names; `default` first. |
 | `IconSwitcher.getCurrent()` | `Promise<IconName>` | iOS reads the system icon once per process, then tracks it in memory. See the [iOS guide](docs/guides/ios.md). |
-| `IconSwitcher.set(name)` | `Promise<{ status: 'applied' \| 'pending' }>` | Android with `applyOn: 'background'` → `pending` until background or `applyPending()`. |
+| `IconSwitcher.set(name)` | `Promise<{ status: 'applied' \| 'pending' }>` | Android with `applyOn: 'background'` → `pending` until background or `applyPending()`. iOS: changes run one at a time and wait until the app is active (see the [iOS guide](docs/guides/ios.md)). |
 | `IconSwitcher.reset()` | same as `set('default')` | |
 | `IconSwitcher.applyPending()` | `Promise<{ status: 'applied' \| 'none' }>` | Android: apply queued icon when not in the foreground; iOS: always `{ status: 'none' }`. |
 

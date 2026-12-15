@@ -36,6 +36,27 @@ NSString *const ISIconSwitcherErrorDomain = @"com.iconswitcher.IconSwitcher";
                                       completionHandler:completionHandler];
 }
 
+- (BOOL)isApplicationActive
+{
+  return UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+}
+
+- (void)performWhenApplicationActive:(void (^)(void))block
+{
+  // Observer and `block` are both main-thread, so the app cannot become active between the
+  // caller's `isApplicationActive` check and this registration.
+  __block id token = nil;
+  token = [NSNotificationCenter.defaultCenter
+      addObserverForName:UIApplicationDidBecomeActiveNotification
+                  object:nil
+                   queue:NSOperationQueue.mainQueue
+              usingBlock:^(NSNotification *_Nonnull note) {
+                [NSNotificationCenter.defaultCenter removeObserver:token];
+                token = nil;
+                block();
+              }];
+}
+
 @end
 
 static id _runOnMain(id (^work)(void))
@@ -59,6 +80,10 @@ static id _runOnMain(id (^work)(void))
   // updates this module applies. Main thread only.
   NSString *_knownAlternate;
   BOOL _hasKnownAlternate;
+  // Icon changes run one at a time. Each starts only while the app is active, because UIKit
+  // cancels the change otherwise. Main thread only.
+  NSMutableArray<void (^)(void (^)(void))> *_waiting;
+  BOOL _running;
 }
 
 + (NSString *)alternateIconPrefix
@@ -79,6 +104,7 @@ static id _runOnMain(id (^work)(void))
     _provider = provider;
     _bundle = bundle;
     _scheduleOnMain = [scheduleOnMain copy];
+    _waiting = [NSMutableArray new];
   }
   return self;
 }
@@ -159,7 +185,63 @@ static id _runOnMain(id (^work)(void))
     return;
   }
 
-  if ([[self currentIconName] isEqualToString:name]) {
+  // Not read here: an earlier queued change may still alter the current icon.
+  __weak ISIconSwitcher *weakSelf = self;
+  _scheduleOnMain(^{
+    [weakSelf _enqueue:^(void (^finished)(void)) {
+      [weakSelf _applyIconName:name
+                    completion:^(NSError *_Nullable error) {
+                      completion(error);
+                      finished();
+                    }];
+    }];
+  });
+}
+
+// Main thread only.
+- (void)_enqueue:(void (^)(void (^finished)(void)))task
+{
+  [_waiting addObject:[task copy]];
+  [self _drain];
+}
+
+// Main thread only.
+- (void)_drain
+{
+  if (_running || _waiting.count == 0) {
+    return;
+  }
+  _running = YES;
+  void (^task)(void (^)(void)) = _waiting.firstObject;
+  [_waiting removeObjectAtIndex:0];
+
+  // UIKit calls the completion of the previous change while the app is still `inactive`, so
+  // the next change has to wait for the app to be active again instead of being cancelled.
+  __weak ISIconSwitcher *weakSelf = self;
+  void (^finished)(void) = ^{
+    ISIconSwitcher *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return;
+    }
+    strongSelf->_running = NO;
+    [strongSelf _drain];
+  };
+  void (^start)(void) = ^{
+    task(finished);
+  };
+
+  if (_provider.isApplicationActive) {
+    start();
+  } else {
+    [_provider performWhenApplicationActive:start];
+  }
+}
+
+// Main thread only, and only while the app is active.
+- (void)_applyIconName:(NSString *)name completion:(void (^)(NSError *_Nullable))completion
+{
+  if ([[self.class iconNameFromAlternateIconName:[self _currentAlternateName]]
+          isEqualToString:name]) {
     completion(nil);
     return;
   }
@@ -171,31 +253,29 @@ static id _runOnMain(id (^work)(void))
   // switcher strongly.
   __weak ISIconSwitcher *weakSelf = self;
 
-  scheduleOnMain(^{
-    [provider setAlternateIconName:targetAlternate
-                 completionHandler:^(NSError *_Nullable error) {
-                   scheduleOnMain(^{
-                     if (error != nil) {
-                       // The icon did not change, so the remembered value still holds. The
-                       // message starts with the underlying domain and code, which JS can match
-                       // in any device language.
-                       NSString *message = [NSString
-                           stringWithFormat:@"[%@:%ld] %@", error.domain, (long)error.code,
-                                            error.localizedDescription];
-                       completion([NSError errorWithDomain:ISIconSwitcherErrorDomain
-                                                      code:ISIconSwitcherErrorCodeOSRejected
-                                                  userInfo:@{
-                                                    NSLocalizedDescriptionKey : message,
-                                                  }]);
-                       return;
-                     }
+  [provider setAlternateIconName:targetAlternate
+               completionHandler:^(NSError *_Nullable error) {
+                 scheduleOnMain(^{
+                   if (error != nil) {
+                     // The icon did not change, so the remembered value still holds. The
+                     // message starts with the underlying domain and code, which JS can match
+                     // in any device language.
+                     NSString *message = [NSString
+                         stringWithFormat:@"[%@:%ld] %@", error.domain, (long)error.code,
+                                          error.localizedDescription];
+                     completion([NSError errorWithDomain:ISIconSwitcherErrorDomain
+                                                    code:ISIconSwitcherErrorCodeOSRejected
+                                                userInfo:@{
+                                                  NSLocalizedDescriptionKey : message,
+                                                }]);
+                     return;
+                   }
 
-                     // Trust UIKit's success instead of reading the icon back on the main thread.
-                     [weakSelf _rememberAlternateName:targetAlternate known:YES];
-                     completion(nil);
-                   });
-                 }];
-  });
+                   // Trust UIKit's success instead of reading the icon back on the main thread.
+                   [weakSelf _rememberAlternateName:targetAlternate known:YES];
+                   completion(nil);
+                 });
+               }];
 }
 
 + (NSString *)iconNameFromAlternateIconName:(NSString *)alternate
