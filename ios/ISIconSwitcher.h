@@ -19,6 +19,16 @@ typedef NS_ERROR_ENUM(ISIconSwitcherErrorDomain, ISIconSwitcherErrorCode){
 @property (nonatomic, readonly, nullable) NSString *alternateIconName;
 - (void)setAlternateIconName:(nullable NSString *)iconName
            completionHandler:(void (^_Nullable)(NSError *_Nullable error))completionHandler;
+/// `YES` only while `UIApplication.applicationState` is `UIApplicationStateActive`. UIKit
+/// cancels `setAlternateIconName:` (`NSCocoaErrorDomain` 3072) in any other state, including
+/// the `inactive` moment right after the system alert of a previous change is dismissed.
+@property (nonatomic, readonly) BOOL isApplicationActive;
+/// `YES` while `UIApplication.applicationState` is `UIApplicationStateBackground`.
+/// Background does not clear on its own, so a queued change fails immediately instead of waiting.
+@property (nonatomic, readonly) BOOL isApplicationInBackground;
+/// Runs `block` on the main thread the next time the application becomes active.
+/// A late call is ignored once the switcher's inactive wait (15 s) has already failed.
+- (void)performWhenApplicationActive:(void (^)(void))block;
 
 @end
 
