@@ -14,9 +14,9 @@ function stripFabricEnabled(contents) {
 }
 
 function withRn89MainActivity(config) {
-  return withMainActivity(config, (config) => {
-    config.modResults.contents = stripFabricEnabled(config.modResults.contents);
-    return config;
+  return withMainActivity(config, (mod) => {
+    mod.modResults.contents = stripFabricEnabled(mod.modResults.contents);
+    return mod;
   });
 }
 
