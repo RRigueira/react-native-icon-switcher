@@ -46,6 +46,7 @@ const config: ExpoConfig = {
         },
       },
     ],
+    './plugins/with-rn-89-main-activity',
   ],
 };
 
