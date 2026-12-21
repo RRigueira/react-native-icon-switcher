@@ -119,7 +119,7 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-ft-flow": "^3.0.11",
     "eslint-plugin-prettier": "^5.5.7",
-    "expo": "~58.0.19",
+    "expo": "~58.1.4",
     "jest": "^30.5.2",
     "lefthook": "^2.3.3",
     "prettier": "^3.10.3",
